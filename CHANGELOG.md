@@ -3,7 +3,9 @@
 All notable changes to `@dvxch/yandex-music` are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.4.3 - 2026-12-21
+
+Второй аудит: транспорт, realtime-слой (Ynison), методы, модели. Все изменения обратно совместимы — новые проверки только сужают круг молчаливо неверных запросов.
 
 ### Fixed
 
