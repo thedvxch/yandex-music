@@ -43,7 +43,7 @@ export class AlbumEntitiesIds extends YandexMusicModel {
     const model = new AlbumEntitiesIds(client);
     assign(model, raw, ['title']);
     model.albums = Array.isArray(raw['entities']) ? (raw['entities'] as string[]) : undefined;
-    reportUnknown(client, 'AlbumEntitiesIds', raw, model);
+    reportUnknown(client, 'AlbumEntitiesIds', raw, model, ['entities']);
     return model;
   }
 }
@@ -63,7 +63,7 @@ export class PlaylistEntitiesIds extends YandexMusicModel {
     const model = new PlaylistEntitiesIds(client);
     assign(model, raw, ['title']);
     model.playlists = deList(PlaylistId.deJson, raw['entities'], client);
-    reportUnknown(client, 'PlaylistEntitiesIds', raw, model);
+    reportUnknown(client, 'PlaylistEntitiesIds', raw, model, ['entities']);
     return model;
   }
 }

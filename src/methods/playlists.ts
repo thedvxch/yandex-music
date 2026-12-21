@@ -60,6 +60,9 @@ export function PlaylistsMixin<TBase extends AbstractConstructor<ClientBase>>(Ba
     ): Promise<Playlist | Playlist[] | null> {
       const uid = this.resolveUid(userId);
       if (Array.isArray(kind)) {
+        if (kind.length === 0) {
+          return [];
+        }
         const url = `${this.baseUrl}/users/${pathSegment(uid)}/playlists`;
         const result = await this.request.post(url, { kinds: kind });
         return deList(Playlist.deJson, result, this as unknown as Client);

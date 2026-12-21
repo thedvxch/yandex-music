@@ -638,7 +638,8 @@ export function RadioMixin<TBase extends AbstractConstructor<ClientBase>>(Base: 
         `${this.baseUrl}/rotor/session/${pathSegment(sessionId)}/feedback`,
         feedbackBody({ event, batchId, from }),
       );
-      return isJsonObject(result);
+      // The API answers a plain "ok" string (like every sibling feedback endpoint).
+      return result === 'ok' || isJsonObject(result);
     }
 
     /**
@@ -733,7 +734,7 @@ export function RadioMixin<TBase extends AbstractConstructor<ClientBase>>(Base: 
       const result = await this.request.postJson(`${this.baseUrl}/rotor/session/${pathSegment(sessionId)}/feedbacks`, {
         feedbacks: feedbacks.map(feedbackBody),
       });
-      return isJsonObject(result);
+      return result === 'ok' || isJsonObject(result);
     }
 
     /**

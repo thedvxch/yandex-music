@@ -121,6 +121,14 @@ function asObj(v: unknown): Record<string, unknown> | undefined {
   return v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined;
 }
 
+/** An id field as a non-empty string (a finite number is stringified), or `null`. */
+function asString(v: unknown): string | null {
+  if (typeof v === 'string') {
+    return v !== '' ? v : null;
+  }
+  return typeof v === 'number' && Number.isFinite(v) ? String(v) : null;
+}
+
 /**
  * Parse a state frame into a {@link YnisonState}.
  *
@@ -138,7 +146,8 @@ export function parseStateFrame(message: string): YnisonState {
   const status = asObj(field(playerState, 'status'));
   const version = asObj(field(status, 'version'));
 
-  const rawList = (field(queue, 'playable_list', 'playableList') as unknown[]) ?? [];
+  const rawListValue = field(queue, 'playable_list', 'playableList');
+  const rawList: unknown[] = Array.isArray(rawListValue) ? rawListValue : [];
   const devicesField = field(data, 'devices');
   const rawDevices: unknown[] = Array.isArray(devicesField) ? devicesField : [];
   const devices: YnisonDevice[] = [];
@@ -164,12 +173,12 @@ export function parseStateFrame(message: string): YnisonState {
     devices,
     activeDeviceId: typeof activeRaw === 'string' && activeRaw !== '' ? activeRaw : null,
     shuffleIndices: Array.isArray(shuffleRaw) ? shuffleRaw.map((n) => toNum(n)) : [],
-    playableList: rawList.map((p) => ({
-      playableId: (field(asObj(p), 'playable_id', 'playableId') as string | null) ?? null,
-    })),
+    playableList: rawList.map((p) => {
+      return { playableId: asString(field(asObj(p), 'playable_id', 'playableId')) };
+    }),
     currentPlayableIndex: toNum(field(queue, 'current_playable_index', 'currentPlayableIndex'), 0),
-    entityId: (field(queue, 'entity_id', 'entityId') as string | null) ?? null,
-    entityType: (field(queue, 'entity_type', 'entityType') as string | null) ?? null,
+    entityId: asString(field(queue, 'entity_id', 'entityId')),
+    entityType: asString(field(queue, 'entity_type', 'entityType')),
     paused: Boolean(field(status, 'paused')),
     durationMs: toNum(field(status, 'duration_ms', 'durationMs'), 0),
     progressMs: toNum(field(status, 'progress_ms', 'progressMs'), 0),
@@ -186,13 +195,16 @@ export function parseStateFrame(message: string): YnisonState {
  * @throws {YnisonError} When the frame is missing required fields.
  */
 export function parseRedirectFrame(message: string): RedirectResponse {
-  const data = JSON.parse(message) as Record<string, unknown>;
+  const data = asObj(JSON.parse(message));
+  if (!data) {
+    throw new YnisonError(`invalid redirect frame: ${message.slice(0, 200)}`);
+  }
   const errorPayload = asObj(data.error);
   if (errorPayload) {
     throw parseServerError(errorPayload);
   }
-  const host = (field(data, 'host') as string) ?? '';
-  const redirectTicket = (field(data, 'redirect_ticket', 'redirectTicket') as string) ?? '';
+  const host = asString(field(data, 'host')) ?? '';
+  const redirectTicket = asString(field(data, 'redirect_ticket', 'redirectTicket')) ?? '';
   const sessionRaw = field(data, 'session_id', 'sessionId');
   const sessionId = sessionRaw == null ? '' : String(sessionRaw);
   if (!host || !redirectTicket || !sessionId) {
@@ -358,6 +370,8 @@ export class YnisonClient {
   private stateWs: WsSocket | null = null;
   private readonly listeners: StateListener[] = [];
   private closed = false;
+  /** A handshake is in flight (guards {@link connect} against re-entry). */
+  private connecting = false;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private pongTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly errorListeners: Array<(error: YnisonError) => void> = [];
@@ -449,6 +463,7 @@ export class YnisonClient {
   }
 
   private async connectRedirect(timeoutMs: number): Promise<RedirectResponse> {
+    // The module is loaded by connect() before any socket is opened.
     const WS = await loadWebSocket();
     return new Promise<RedirectResponse>((resolve, reject) => {
       const ws = new WS(this.redirectUrl, this.subprotocols(), { headers: this.headers() });
@@ -486,7 +501,7 @@ export class YnisonClient {
 
   private async connectState(): Promise<void> {
     const WS = await loadWebSocket();
-    // disconnect() may have run while the module loaded: do not open a socket then.
+    // disconnect() may have run while connect() was in flight: do not open a socket then.
     if (this.closed) return;
     const redirect = this.redirect!;
     const uri = this.stateUrl(redirect.host);
@@ -620,12 +635,23 @@ export class YnisonClient {
    */
   async connect(redirectTimeoutMs: number = this.connectTimeoutMs): Promise<void> {
     if (this.closed) throw new YnisonError('client already closed');
-    this.token = await resolveToken(this.tokenSource);
-    if (!this.token) throw new YnisonUnauthorizedError('a token is required for Ynison');
-    if (this.closed) return;
-    await this.connectRedirect(redirectTimeoutMs);
-    if (this.closed) return;
-    await this.connectState();
+    // A second concurrent connect would orphan the first sockets and leak its
+    // ping interval (both are overwritten by the newer session).
+    if (this.connecting) throw new YnisonError('connect is already in progress');
+    this.connecting = true;
+    try {
+      this.token = await resolveToken(this.tokenSource);
+      if (!this.token) throw new YnisonUnauthorizedError('a token is required for Ynison');
+      // disconnect() may have run while the token resolved or the module loaded:
+      // do not open a socket then.
+      await loadWebSocket();
+      if (this.closed) return;
+      await this.connectRedirect(redirectTimeoutMs);
+      if (this.closed) return;
+      await this.connectState();
+    } finally {
+      this.connecting = false;
+    }
   }
 
   /**

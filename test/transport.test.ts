@@ -167,6 +167,25 @@ describe('send', () => {
     expect(calls[0]!.headers['X-Extra']).toBe('y');
   });
 
+  test('a per-call header replaces a differently-cased one instead of being merged with it', async () => {
+    // `fetch` joins case-variant duplicates (`Authorization: a, b`), so the
+    // transport must leave exactly one spelling of each header name.
+    const { client, calls } = clientWith([{ match: '/x', body: { result: 1 } }]);
+    await client.request.send('GET', 'http://h/x', { headers: { authorization: 'OAuth other', 'user-agent': 'override/1' } });
+    const names = Object.keys(calls[0]!.headers).map((n) => n.toLowerCase());
+    expect(names.filter((n) => n === 'authorization')).toHaveLength(1);
+    expect(names.filter((n) => n === 'user-agent')).toHaveLength(1);
+    expect(calls[0]!.headers['authorization']).toBe('OAuth other');
+    expect(calls[0]!.headers['user-agent']).toBe('override/1');
+  });
+
+  test('the body Content-Type is not merged with a per-call variant', async () => {
+    const { client, calls } = clientWith([{ match: '/x', body: { result: 1 } }]);
+    await client.request.postJson('http://h/x', { a: 1 }, undefined, { headers: { 'content-type': 'will-be-replaced' } });
+    const types = Object.entries(calls[0]!.headers).filter(([n]) => n.toLowerCase() === 'content-type');
+    expect(types).toEqual([['Content-Type', 'application/json']]);
+  });
+
   test('get/post accept a null header too', async () => {
     const { client, calls } = clientWith([{ match: '/x', body: { result: 1 } }]);
     await client.request.get('http://h/x', undefined, undefined, { 'X-Yandex-Music-Client': null });

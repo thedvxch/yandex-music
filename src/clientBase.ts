@@ -344,6 +344,10 @@ export abstract class ClientBase {
     deJson: DeJson<T>,
     params: Record<string, string | number> = {},
   ): Promise<T[]> {
+    if (Array.isArray(ids) && ids.length === 0) {
+      // Nothing to look up: skip the request instead of sending an id-less batch.
+      return [];
+    }
     const body: Record<string, string | number | Array<string | number>> = {
       ...params,
       [`${objectType}-ids`]: ids,

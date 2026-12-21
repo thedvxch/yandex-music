@@ -27,6 +27,9 @@ import type { Track } from '../models/track/track.js';
 
 const DEFAULT_BACKOFF_MS = [0, 1000, 5000, 30_000];
 
+/** Grace period (ms) after `stop()` before the sockets are terminated outright. */
+const STOP_FORCE_MS = 2000;
+
 /** Compute the live playback position, extrapolating from the last server timestamp. */
 export function liveProgressMs(state: YnisonState): number {
   if (state.paused || !state.timestampMs) {
@@ -81,8 +84,10 @@ export interface RealtimeEvents {
   error: [Error];
   /** A reconnection is scheduled after the given delay (ms). */
   reconnect: [number];
-  /** The session went silent past `staleTimeoutMs` and is being torn down; the
-   * argument is how long (ms) no frame had arrived. */
+  /**
+   * The session went silent past `staleTimeoutMs` and is being torn down; the
+   * argument is how long (ms) the socket showed no activity (frame, ping or pong).
+   */
   stale: [number];
   /** The client stopped and will not reconnect. The argument is the terminal error that ended the loop, if any (see {@link RealtimeClient.terminalError}). */
   close: [terminalError?: Error | null];
@@ -123,7 +128,8 @@ export interface RealtimeOptions {
   reconnectMaxMs?: number;
   /**
    * Extra options passed to every {@link YnisonClient} (`redirectUrl`, `stateUrl`,
-   * `connectTimeoutMs`). `token`, `deviceId` and `deviceInfo` are set by this client.
+   * `connectTimeoutMs`). `token`, `deviceId` and `deviceInfo` are set by this client
+   * (`deviceInfo` falls back to this object when {@link RealtimeOptions.deviceInfo} is unset).
    */
   ynison?: Partial<YnisonClientOptions>;
   /**
@@ -194,6 +200,9 @@ export class RealtimeClient extends EventEmitter {
   private lastResolvedPlayableId: string | null = null;
   /** `Date.now()` of the last state frame, for {@link lastStateAgeMs}. */
   private lastStateAt = 0;
+  /** `Date.now()` of the latest connect attempt; the stale watchdog's fallback
+   * while the socket has not opened yet (see {@link startStaleWatchdog}). */
+  private sessionStartedAt = 0;
   /** Monotone counter to detect out-of-order resolveTrack completions. */
   private resolveSeq = 0;
   /** Resolves the backoff sleep immediately when stop() is called. */
@@ -298,6 +307,12 @@ export class RealtimeClient extends EventEmitter {
     this.running = true;
     this.terminal = null;
     this.serverBackoffMs = null;
+    // A new run reports the current track and play state afresh: the previous
+    // run's de-duplication memory must not swallow the first frame.
+    this.lastPlayableId = null;
+    this.lastPaused = null;
+    this.lastTrack = null;
+    this.lastResolvedPlayableId = null;
     const gen = ++this.generation;
     this.startedGeneration = gen;
     const live = (): boolean => this.running && gen === this.generation;
@@ -313,13 +328,13 @@ export class RealtimeClient extends EventEmitter {
         ...this.opts.ynison,
         token: async () => (token = tokenOverride ?? (await resolveToken(this.opts.token))),
         deviceId: this.deviceId,
-        deviceInfo: this.opts.deviceInfo ?? null,
+        deviceInfo: this.opts.deviceInfo ?? this.opts.ynison?.deviceInfo ?? null,
       });
       client.onError((err) => {
         if (live()) this.safeEmitError(err);
       });
       this.current = client;
-      this.lastStateAt = Date.now();
+      this.sessionStartedAt = Date.now();
       let opened = false;
       let openedAt = 0;
       client.onState((state) => {
@@ -510,11 +525,21 @@ export class RealtimeClient extends EventEmitter {
     this.requireClient().setVolume(volume, targetDeviceId);
   }
 
-  /** Stop the realtime loop and close the connection. */
+  /**
+   * Stop the realtime loop and close the connection. A graceful close frame is
+   * attempted first; a socket that has not closed shortly after (a half-dead
+   * pipe never acknowledges it) is terminated, so `stop()` never hangs the
+   * `close` event or a pending `start()` for the `ws` close timeout.
+   */
   stop(): void {
     this.running = false;
     this.generation += 1;
-    this.current?.disconnect();
+    const current = this.current;
+    if (current) {
+      current.disconnect();
+      const force = setTimeout(() => current.disconnect({ force: true }), STOP_FORCE_MS);
+      force.unref?.();
+    }
     this.current = null;
     if (this.reconnectTimer !== null) {
       clearTimeout(this.reconnectTimer);
@@ -533,7 +558,10 @@ export class RealtimeClient extends EventEmitter {
       }
       const refreshed = await this.opts.onUnauthorized?.();
       return refreshed && refreshed !== rejected ? refreshed : undefined;
-    } catch {
+    } catch (error) {
+      // A throwing provider / hook is why the client is about to stop: say so
+      // instead of leaving only the original 401 on `error`.
+      this.safeEmitError(error instanceof Error ? error : new Error(String(error)));
       return undefined;
     }
   }
@@ -565,7 +593,7 @@ export class RealtimeClient extends EventEmitter {
     return setInterval(() => {
       // before the socket opens lastActivityAt is 0; fall back to the session
       // start so a never-opening connection still trips the watchdog.
-      const since = client.lastActivityAt || this.lastStateAt;
+      const since = client.lastActivityAt || this.sessionStartedAt;
       const idle = Date.now() - since;
       if (idle > staleMs) {
         this.safeEmit('stale', idle);
@@ -576,6 +604,7 @@ export class RealtimeClient extends EventEmitter {
   }
 
   private async handleState(state: YnisonState): Promise<void> {
+    const gen = this.generation;
     this.lastState = state;
     this.lastStateAt = Date.now();
     this.safeEmit('state', state);
@@ -588,22 +617,32 @@ export class RealtimeClient extends EventEmitter {
     const idx = state.currentPlayableIndex;
     const playableId =
       idx >= 0 && idx < state.playableList.length ? (state.playableList[idx]?.playableId ?? null) : null;
-    if (playableId && playableId !== this.lastPlayableId) {
-      this.lastPlayableId = playableId;
-      const seq = ++this.resolveSeq;
-      let track: Track | null = null;
-      if (this.opts.resolveTrack) {
-        try {
-          track = await this.opts.resolveTrack(playableId);
-        } catch (error) {
-          this.safeEmitError(error instanceof Error ? error : new Error(String(error)));
-        }
-      }
-      // A newer frame updated lastPlayableId while we were awaiting — discard stale result.
-      if (seq !== this.resolveSeq) return;
-      this.lastTrack = track;
-      this.lastResolvedPlayableId = playableId;
-      this.safeEmit('trackChange', { playableId, track });
+    if (!playableId) {
+      // Nothing is playing (an empty queue, or the index fell out of range).
+      // Forget the last track, so replaying it is reported again — otherwise a
+      // stop → replay of the same track would emit no `trackChange`.
+      this.lastPlayableId = null;
+      return;
     }
+    if (playableId === this.lastPlayableId) {
+      return;
+    }
+    this.lastPlayableId = playableId;
+    const seq = ++this.resolveSeq;
+    let track: Track | null = null;
+    if (this.opts.resolveTrack) {
+      try {
+        track = await this.opts.resolveTrack(playableId);
+      } catch (error) {
+        this.safeEmitError(error instanceof Error ? error : new Error(String(error)));
+      }
+    }
+    // A newer frame updated lastPlayableId while we were awaiting — discard stale result.
+    if (seq !== this.resolveSeq) return;
+    // stop() (or a restart) ran meanwhile: the old loop must not emit any more.
+    if (gen !== this.generation) return;
+    this.lastTrack = track;
+    this.lastResolvedPlayableId = playableId;
+    this.safeEmit('trackChange', { playableId, track });
   }
 }

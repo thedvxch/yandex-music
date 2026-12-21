@@ -3,6 +3,39 @@
 All notable changes to `@dvxch/yandex-music` are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+
+- Per-call заголовок в другом регистре (`authorization`, `content-type`) не заменял одноимённый заголовок клиента, а склеивался с ним fetch'ем (`OAuth <токен>, OAuth other`): теперь каждая регистровая вариация имени заменяется, у заголовка остаётся ровно одна запись. То же для заголовков конструктора `Request` (`x-yandex-music-client` и т.п.).
+- `Request.get/send`: если URL уже содержит query, новые параметры добавляются через `&`, а не второй `?`. Из-за этого `landingBlockSource('/landing/block/x?foo=1', { count: 3 })` терял `count` и портил `foo`.
+- `rotorSessionFeedback` и `rotorSessionFeedbacks` возвращали `false` при ответе `"ok"`, хотя все соседние feedback-методы считают его успехом.
+- `RealtimeClient` (realtime):
+  - `trackChange` снова эмитится при повторном проигрывании того же трека. Раньше id последнего трека не сбрасывался, когда кадр говорил «ничего не играет» (пустая очередь, индекс вне диапазона), и повтор не замечался.
+  - Новый `start()` после `stop()` заново сообщает текущий трек (`trackChange`) и состояние (`playStateChange`), а не считает их уже отправленными.
+  - `stop()` во время `resolveTrack`: событие больше не эмитится после остановки.
+  - `lastStateAgeMs` снова считает от последнего реального кадра состояния. Раньше каждая попытка reconnect'а (даже без кадров) сбрасывала счётчик, и health-check по нему не замечал молчащий сервер.
+  - `stop()` на полумёртвом сокете завершается за ~2 с (после graceful close следует `terminate`), а не ждёт 30-секундный close-таймаут `ws`.
+  - `onUnauthorized`, бросающий исключение, больше не глотается: ошибка приходит в `error`, цикл останавливается с исходным 401 в `terminalError`.
+  - `ynison.deviceInfo` учитывается, если top-level `deviceInfo` не задан (раньше молча игнорировался).
+- `YnisonClient`: повторный `connect()` во время handshake отклоняется (раньше терял первые сокеты и оставлял лишний ping-интервал); `disconnect()` во время загрузки `ws` больше не открывает redirect-сокет.
+- `parseStateFrame` / `parseRedirectFrame`: неверная форма кадра (`playable_list` не массив, `null`, id не строкой) даёт пустую очередь / `YnisonError`, а не `TypeError`. Числовые id приводятся к строке.
+- `accountSettingsSet('имя')` без значения бросает `YandexMusicError` вместо отправки `имя=undefined`.
+- `LosslessDownloadInfo`: транспорт `encraw` без ключа больше не сохраняет шифротекст как «успешную» загрузку — бросает `InvalidResponseError`; не-массив в `urls` игнорируется (раньше строка разворачивалась в по одной «ссылке» на символ).
+- `AlbumEntitiesIds` / `PlaylistEntitiesIds`: ключ `entities` больше не попадает в отчёт о неизвестных полях (`reportUnknownFields`).
+- `raceToFile([], …)` теперь сразу падает с понятной `YandexMusicError` (не retryable), а не с `NetworkError` из `fetch('')`.
+
+### Changed
+
+- `tracks([])`, `albums([])`, `artists([])`, `playlistsList([])`, `usersPlaylists([])` возвращают `[]` без запроса (раньше уходил POST без id).
+- `deviceAuth`: `signal` теперь отменяет и сам запрос опроса (раньше — только паузу между опросами); уже отменённый сигнал не ждёт интервал опроса.
+- `TextDecoder` создаётся один раз на модуль, а не на каждый ответ/ошибку (горячий путь транспорта).
+
+### Security / CI
+
+- `ws` (devDependency, только для fake-сервера в тестах) обновлён 8.21.0 → 8.23.4 (high в `npm audit`).
+- GitHub Actions переведены на актуальные мажорные версии: `checkout@v7`, `setup-node@v7`, `configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5` (уход от deprecated Node 20 runtime).
+
 ## 0.4.2 - 2026-12-21
 
 - Новый логотип: книги на полке («библиотека») — две лежат, наклонная книга с play опирается на три вертикальные — вместо прежнего знака dvxch. Обновлены `assets/hero.svg`/`hero.png`, `favicon.svg`, `mark.svg`; добавлены одноцветные `mark-mono-dark.svg` и `mark-mono-light.svg`. Знак нарисован с нуля.

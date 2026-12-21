@@ -80,6 +80,12 @@ function toDeviceAuthError(error: unknown): unknown {
 /** Sleep for `ms`; rejects with {@link AbortedError} as soon as `signal` aborts. */
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
+    // An already-aborted signal never fires `abort` again: reject now instead of
+    // sleeping a whole polling interval first.
+    if (signal?.aborted) {
+      reject(new AbortedError(undefined, { cause: signal.reason }));
+      return;
+    }
     const onAbort = (): void => {
       clearTimeout(timer);
       reject(new AbortedError(undefined, { cause: signal?.reason }));
@@ -240,7 +246,10 @@ export function DeviceAuthMixin<TBase extends AbstractConstructor<ClientBase>>(B
      * @throws {YandexMusicError} On any transport error.
      */
     async deviceAuth(onCode: OnCodeCallback, options: DeviceAuthOptions = {}): Promise<OAuthToken> {
-      const code = await this.requestDeviceCode(options.deviceId, options.deviceName, options.clientId);
+      // Route every request of the flow through a view carrying `signal`, so an
+      // abort also cancels a poll (or the code request) that is in flight.
+      const view = this.withOptions({ signal: options.signal });
+      const code = await view.requestDeviceCode(options.deviceId, options.deviceName, options.clientId);
       await onCode(code);
 
       let intervalMs = (options.pollInterval ?? code.interval ?? 5) * 1000;
@@ -257,7 +266,7 @@ export function DeviceAuthMixin<TBase extends AbstractConstructor<ClientBase>>(B
         if (Date.now() >= deadline) {
           throw new DeviceAuthError('device authorization expired');
         }
-        const outcome = await this.pollDeviceTokenOnce(code.deviceCode ?? '', options.clientId, options.clientSecret);
+        const outcome = await view.pollDeviceTokenOnce(code.deviceCode ?? '', options.clientId, options.clientSecret);
         if (typeof outcome !== 'string') {
           return outcome;
         }

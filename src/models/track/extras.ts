@@ -284,9 +284,30 @@ export class LosslessDownloadInfo extends YandexMusicModel {
     return this.transport !== 'raw' && Boolean(this.key);
   }
 
+  /**
+   * The AES-CTR key to decipher the stream with, or `undefined` for `raw` bytes.
+   *
+   * @throws {InvalidResponseError} When the transport says the stream is
+   *   encrypted but no key was given: the ciphertext must not be saved as audio.
+   */
+  private decipherKey(): string | undefined {
+    if (this.transport === 'raw') {
+      return undefined;
+    }
+    if (this.transport && !this.key) {
+      throw new InvalidResponseError(
+        `LosslessDownloadInfo: transport "${this.transport}" needs a decryption key, none was given.`,
+      );
+    }
+    return this.isEncrypted ? this.key : undefined;
+  }
+
   /** Every candidate stream URL, in preference order (`urls` then `url`). */
   links(): string[] {
-    const all = [...(this.urls ?? []), this.url].filter((u): u is string => Boolean(u));
+    // `urls` is allowlist-copied as received: a non-array (a stray string would
+    // otherwise spread into one single-character "link" per character) is ignored.
+    const urls = Array.isArray(this.urls) ? this.urls : [];
+    const all = [...urls, this.url].filter((u): u is string => Boolean(u));
     return [...new Set(all)];
   }
 
@@ -345,11 +366,12 @@ export class LosslessDownloadInfo extends YandexMusicModel {
     if (bytes === undefined) {
       throw lastError;
     }
-    if (!this.isEncrypted) {
+    const key = this.decipherKey();
+    if (!key) {
       return bytes;
     }
     try {
-      return decryptEncraw(bytes, this.key!);
+      return decryptEncraw(bytes, key);
     } catch (error) {
       throw new YandexMusicError(`Cannot decrypt the stream: ${(error as Error).message}`, { cause: error, retryable: false });
     }
@@ -377,7 +399,7 @@ export class LosslessDownloadInfo extends YandexMusicModel {
       throw new InvalidResponseError('LosslessDownloadInfo has no stream URL.');
     }
     const request = this.requireClient().request;
-    const key = this.isEncrypted ? this.key : undefined;
+    const key = this.decipherKey();
     const transform = key ? (): Transform => encrawDecipher(key) : undefined;
     const stream = { transform, signal: options.signal, timeout: options.timeout };
     if (options.race) {

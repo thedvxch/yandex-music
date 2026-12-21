@@ -332,6 +332,25 @@ function partPath(filename: string): string {
   return `${filename}.${randomUUID().slice(0, 8)}.part`;
 }
 
+/** Shared stateless decoder: building a `TextDecoder` per response is avoidable work on a hot path. */
+const UTF8 = new TextDecoder('utf-8', { fatal: true });
+
+/**
+ * Set a header case-insensitively: any differently-cased spelling is removed
+ * first. `fetch` merges such duplicates into `a, b` instead of letting the new
+ * value win, which for `Authorization` would send the client token next to a
+ * per-call override.
+ */
+function setHeader(headers: Record<string, string>, name: string, value: string): void {
+  const wanted = name.toLowerCase();
+  for (const existing of Object.keys(headers)) {
+    if (existing !== name && existing.toLowerCase() === wanted) {
+      delete headers[existing];
+    }
+  }
+  headers[name] = value;
+}
+
 /** Copy of `headers` with the `Authorization` value masked, for logging and inspection. */
 function redactHeaders(headers: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
@@ -434,7 +453,12 @@ export class Request {
   constructor(options: RequestInit = {}) {
     // Custom headers merge onto BASE_HEADERS so defaults (e.g. the client
     // header) survive unless explicitly overridden.
-    this.headers = { ...BASE_HEADERS, ...options.headers };
+    this.headers = { ...BASE_HEADERS };
+    // Merged through setHeader so a lower-cased `authorization` replaces the
+    // default instead of travelling next to it (fetch would join both).
+    for (const [name, value] of Object.entries(options.headers ?? {})) {
+      setHeader(this.headers, name, value);
+    }
     this.proxyUrl = options.proxyUrl;
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
     this.bodyTimeout = options.bodyTimeout ?? DEFAULT_BODY_TIMEOUT_MS;
@@ -749,8 +773,13 @@ export class Request {
    * @throws {YandexMusicError} On any transport or API error (after the fallback).
    */
   async raceToFile(urls: string[], filename: string, options: StreamOptions = {}): Promise<void> {
-    if (urls.length <= 1) {
-      return this.streamToFile(urls[0] ?? '', filename, options);
+    // No candidate at all is a caller error, not a transport failure: say so
+    // instead of letting `fetch('')` surface as a retryable NetworkError.
+    if (urls.length === 0) {
+      throw new YandexMusicError('No download URL to fetch', { retryable: false });
+    }
+    if (urls.length === 1) {
+      return this.streamToFile(urls[0]!, filename, options);
     }
     const signal = anySignal(this.callDefaults.signal, options.signal);
     if (signal?.aborted) {
@@ -823,7 +852,8 @@ export class Request {
    * explicit per-call header is always honoured; `null` removes a header).
    */
   private buildHeaders(url: string, extraHeaders?: Record<string, string | null>): Record<string, string> {
-    const headers: Record<string, string> = { ...this.headers, 'User-Agent': this.userAgent };
+    const headers: Record<string, string> = { ...this.headers };
+    setHeader(headers, 'User-Agent', this.userAgent);
     if (!this.isAuthOrigin(url)) {
       for (const name of Object.keys(headers)) {
         if (PRIVILEGED_HEADERS.has(name.toLowerCase())) {
@@ -840,7 +870,7 @@ export class Request {
           }
         }
       } else {
-        headers[name] = value;
+        setHeader(headers, name, value);
       }
     }
     return headers;
@@ -948,7 +978,13 @@ export class Request {
 
   private withQuery(url: string, params?: Params): string {
     const qs = this.toSearchParams(params).toString();
-    return qs ? `${url}?${qs}` : url;
+    if (!qs) {
+      return url;
+    }
+    // Keep a query the URL already carries (`landingBlockSource` passes block
+    // URIs as received): a second `?` would fold the new params into the last
+    // existing value instead of adding them.
+    return `${url}${url.includes('?') ? '&' : '?'}${qs}`;
   }
 
   private encodeForm(data?: Params): string {
@@ -1045,9 +1081,9 @@ export class Request {
 
     const headers = this.buildHeaders(url, extraHeaders);
     if (body?.form) {
-      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      setHeader(headers, 'Content-Type', 'application/x-www-form-urlencoded');
     } else if (body?.json) {
-      headers['Content-Type'] = 'application/json';
+      setHeader(headers, 'Content-Type', 'application/json');
     }
 
     try {
@@ -1078,7 +1114,7 @@ export class Request {
   private parseBody(bytes: Uint8Array): Envelope {
     let data: JSONValue;
     try {
-      data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as JSONValue;
+      data = JSON.parse(UTF8.decode(bytes)) as JSONValue;
     } catch (error) {
       throw new InvalidResponseError(`Invalid server response: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -1127,7 +1163,7 @@ export class Request {
    * nested under `result`. All are coalesced into a single `name: message` string.
    */
   private extractErrorMessage(content: Uint8Array): string {
-    const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content)) as JSONValue;
+    const data = JSON.parse(UTF8.decode(content)) as JSONValue;
     if (!isJsonObject(data)) {
       return '';
     }
@@ -1158,7 +1194,7 @@ export class Request {
   /** Error `code` from a response body: the OAuth `error` string, or an error object's `name`. */
   private extractErrorCode(content: Uint8Array): string | undefined {
     try {
-      const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content)) as JSONValue;
+      const data = JSON.parse(UTF8.decode(content)) as JSONValue;
       if (!isJsonObject(data)) {
         return undefined;
       }

@@ -1,4 +1,4 @@
-import { describe, test, expect } from 'vitest';
+import { describe, test, expect, vi } from 'vitest';
 import { readFile, rm, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -450,6 +450,16 @@ describe('streaming downloads', () => {
     ).rejects.toBeInstanceOf(TimedOutError);
     await rm(dir, { recursive: true, force: true });
   }, 10_000);
+
+  test('raceToFile with no URLs fails fast with a clear, final error (no fetch is made)', async () => {
+    const fetch = vi.fn(async () => streamResponse(new Uint8Array(), 200)) as unknown as FetchLike;
+    const r = new Request({ fetch });
+    await expect(r.raceToFile([], join(tmpdir(), 'ym-empty-urls'))).rejects.toMatchObject({
+      message: 'No download URL to fetch',
+      retryable: false,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
 
   test('raceToFile commits to the first responding mirror', async () => {
     dir = await mkdtemp(join(tmpdir(), 'ym-stream-'));

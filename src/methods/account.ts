@@ -4,6 +4,7 @@
  * @packageDocumentation
  */
 import { ClientBase } from '../clientBase.js';
+import { YandexMusicError } from '../exceptions.js';
 import { About, CollectionSync, Status, TopArtistsMonth } from '../models/account/account.js';
 import {
   Experiments,
@@ -87,6 +88,10 @@ export function AccountMixin<TBase extends AbstractConstructor<ClientBase>>(Base
       paramOrData: string | Record<string, string | number | boolean>,
       value?: string | number | boolean,
     ): Promise<UserSettings | null> {
+      if (typeof paramOrData === 'string' && value === undefined) {
+        // `String(undefined)` would silently post the literal "undefined".
+        throw new YandexMusicError(`accountSettingsSet: no value given for "${paramOrData}"`);
+      }
       const data =
         typeof paramOrData === 'string' ? { [paramOrData]: String(value) } : paramOrData;
       const result = await this.request.post(`${this.baseUrl}/account/settings`, data);
