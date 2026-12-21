@@ -326,6 +326,45 @@ export class ArtistDonations extends YandexMusicModel {
   }
 }
 
+/** The target of a {@link BrandedButton}. */
+export class BrandedButtonAction extends YandexMusicModel {
+  /** Web URL opened by the button. */
+  weblink?: string;
+  /** App deep link opened by the button. */
+  deeplink?: string;
+
+  /** @see {@link BrandedButtonAction} */
+  static deJson(raw: JSONValue | undefined, client?: Client): BrandedButtonAction | null {
+    if (!isJsonObject(raw)) {
+      return null;
+    }
+    const model = new BrandedButtonAction(client);
+    assign(model, raw, ['weblink', 'deeplink']);
+    reportUnknown(client, 'BrandedButtonAction', raw, model);
+    return model;
+  }
+}
+
+/** A branded call-to-action button shown on an artist's page. */
+export class BrandedButton extends YandexMusicModel {
+  /** Button label. */
+  title?: string;
+  /** Where the button leads. */
+  action?: BrandedButtonAction;
+
+  /** @see {@link BrandedButton} */
+  static deJson(raw: JSONValue | undefined, client?: Client): BrandedButton | null {
+    if (!isJsonObject(raw)) {
+      return null;
+    }
+    const model = new BrandedButton(client);
+    assign(model, raw, ['title']);
+    model.action = BrandedButtonAction.deJson(raw['action'], client) ?? undefined;
+    reportUnknown(client, 'BrandedButton', raw, model);
+    return model;
+  }
+}
+
 /** Detailed artist information (`/artists/{id}/info`). */
 export class ArtistInfo extends YandexMusicModel {
   /** The artist. */
@@ -344,6 +383,8 @@ export class ArtistInfo extends YandexMusicModel {
   description?: string;
   /** Artist type (for example `artist`, `podcaster`). */
   artistType?: string;
+  /** Branded call-to-action button. */
+  brandedButton?: BrandedButton;
 
   /** @see {@link ArtistInfo} */
   static deJson(raw: JSONValue | undefined, client?: Client): ArtistInfo | null {
@@ -356,6 +397,7 @@ export class ArtistInfo extends YandexMusicModel {
     model.stats = Stats.deJson(raw['stats'], client) ?? undefined;
     model.trailer = ArtistTrailerStatus.deJson(raw['trailer'], client) ?? undefined;
     model.covers = deList(Cover.deJson, raw['covers'], client);
+    model.brandedButton = BrandedButton.deJson(raw['brandedButton'], client) ?? undefined;
     reportUnknown(client, 'ArtistInfo', raw, model);
     return model;
   }

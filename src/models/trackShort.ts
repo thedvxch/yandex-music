@@ -4,6 +4,7 @@
  * @packageDocumentation
  */
 import { YandexMusicModel, assign, isJsonObject, reportUnknown } from '../base.js';
+import { ContentRestrictions } from './common.js';
 import { Track } from './track/track.js';
 import { Chart } from './landing/landing.js';
 import type { Client } from '../client.js';
@@ -34,6 +35,8 @@ export class TrackShort extends YandexMusicModel {
   originalIndex?: number;
   /** Original index within the shuffled source list. */
   originalShuffleIndex?: number;
+  /** Content availability restrictions (age rating, etc.). */
+  contentRestrictions?: ContentRestrictions;
 
   /** @see {@link TrackShort} */
   static deJson(raw: JSONValue | undefined, client?: Client): TrackShort | null {
@@ -52,6 +55,7 @@ export class TrackShort extends YandexMusicModel {
     ]);
     model.chart = Chart.deJson(raw['chart'], client) ?? undefined;
     model.track = Track.deJson(raw['track'], client) ?? undefined;
+    model.contentRestrictions = ContentRestrictions.deJson(raw['contentRestrictions'], client) ?? undefined;
     reportUnknown(client, 'TrackShort', raw, model);
     return model;
   }

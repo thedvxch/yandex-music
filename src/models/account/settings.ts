@@ -54,6 +54,8 @@ export class UserSettings extends YandexMusicModel {
   userCollectionHue?: string;
   /** Whether child mode was changed by the user. */
   childModeChangedByUser?: boolean;
+  /** Whether AI-generated content is reduced for the account. */
+  aiContentReductionEnabled?: boolean;
 
   /** @see {@link UserSettings} */
   static deJson(raw: JSONValue | undefined, client?: Client): UserSettings | null {
@@ -84,6 +86,7 @@ export class UserSettings extends YandexMusicModel {
       'wizardIsPassed',
       'userCollectionHue',
       'childModeChangedByUser',
+      'aiContentReductionEnabled',
     ]);
     reportUnknown(client, 'UserSettings', raw, model);
     return model;

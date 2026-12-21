@@ -3,10 +3,12 @@
  *
  * @packageDocumentation
  */
-import { YandexMusicModel, assign, isJsonObject, reportUnknown } from '../base.js';
+import { YandexMusicModel, assign, deList, isJsonObject, reportUnknown } from '../base.js';
 import type { Client } from '../client.js';
 import type { JSONValue } from '../types.js';
 import { Cover } from './common.js';
+import { Album } from './album/album.js';
+import { Artist } from './artist/artist.js';
 
 /** A wave (personal radio station) descriptor. */
 export class Wave extends YandexMusicModel {
@@ -81,6 +83,12 @@ export class SimilarEntityData extends YandexMusicModel {
   wave?: Wave;
   /** The wave agent. */
   agent?: WaveAgent;
+  /** The album, for `album_item` entries. */
+  album?: Album;
+  /** The artists, for `album_item` entries. */
+  artists?: Artist[];
+  /** The artist, for `artist_item` entries. */
+  artist?: Artist;
 
   /** @see {@link SimilarEntityData} */
   static deJson(raw: JSONValue | undefined, client?: Client): SimilarEntityData | null {
@@ -90,6 +98,9 @@ export class SimilarEntityData extends YandexMusicModel {
     const model = new SimilarEntityData(client);
     model.wave = Wave.deJson(raw['wave'], client) ?? undefined;
     model.agent = WaveAgent.deJson(raw['agent'], client) ?? undefined;
+    model.album = Album.deJson(raw['album'], client) ?? undefined;
+    model.artists = deList(Artist.deJson, raw['artists'], client);
+    model.artist = Artist.deJson(raw['artist'], client) ?? undefined;
     reportUnknown(client, 'SimilarEntityData', raw, model);
     return model;
   }

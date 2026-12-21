@@ -8,7 +8,19 @@
  *   YM_TOKEN=... npm test
  */
 import { describe, test, expect } from 'vitest';
-import { Client, Track, Search, Like, FileInfo, RotorSession, Feed, ArtistSkeleton, YnisonClient } from '../src/index.js';
+import {
+  Client,
+  Track,
+  Search,
+  Like,
+  FileInfo,
+  RotorSession,
+  Feed,
+  ArtistSkeleton,
+  YnisonClient,
+  CollectionSync,
+  OfflineRecommender,
+} from '../src/index.js';
 import type { UnknownFieldsReport } from '../src/index.js';
 
 const token = process.env.YM_TOKEN;
@@ -85,6 +97,20 @@ describe.runIf(token)('live API', () => {
     const client = driftClient();
     const skeleton = await client.artistsSkeleton(36800);
     expect(skeleton).toBeInstanceOf(ArtistSkeleton);
+  }, TIMEOUT);
+
+  // Both endpoints answer `415` to a form-encoded POST: they only take a JSON
+  // body, so these cases guard the `Content-Type` the client sends.
+  test('collectionSync() reads the library sync state', async () => {
+    const client = driftClient();
+    const sync = await client.collectionSync();
+    expect(sync).toBeInstanceOf(CollectionSync);
+  }, TIMEOUT);
+
+  test('rotorGetOfflineRecommender() reads the offline sources', async () => {
+    const client = driftClient();
+    const sources = await client.rotorGetOfflineRecommender();
+    expect(sources).toBeInstanceOf(OfflineRecommender);
   }, TIMEOUT);
 
   test('Ynison observer connects and receives the first state', async () => {

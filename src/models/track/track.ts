@@ -7,7 +7,7 @@ import { YandexMusicModel, assign, deList, isJsonObject, reportUnknown } from '.
 import { IdMissingError } from '../../exceptions.js';
 import { User } from '../user.js';
 import { CoverDerivedColors } from '../common.js';
-import { Fade, LyricsInfo, Major, MetaData, Normalization, PoetryLoverMatch, R128, SmartPreviewParams } from './nested.js';
+import { Fade, LyricsInfo, Major, MetaData, Normalization, PoetryLoverMatch, R128, SmartPreviewParams, StreamProgress } from './nested.js';
 // Value imports despite the import cycle (track ↔ artist ↔ album): the cyclic
 // bindings are only dereferenced inside method bodies, never at module load, so
 // ES module evaluation order is safe.
@@ -94,6 +94,8 @@ export class Track extends YandexMusicModel {
   version?: string;
   /** Whether playback position is remembered (podcasts). */
   rememberPosition?: boolean;
+  /** Listening progress of a non-music (podcast/audiobook) episode. */
+  streamProgress?: StreamProgress;
   /** Background video URI for the track. */
   backgroundVideoUri?: string;
   /** Short description (podcasts). */
@@ -209,6 +211,7 @@ export class Track extends YandexMusicModel {
     model.fade = Fade.deJson(raw['fade'], client) ?? undefined;
     model.smartPreviewParams = SmartPreviewParams.deJson(raw['smartPreviewParams'], client) ?? undefined;
     model.r128 = R128.deJson(raw['r128'], client) ?? undefined;
+    model.streamProgress = StreamProgress.deJson(raw['streamProgress'], client) ?? undefined;
     model.chart = Chart.deJson(raw['chart'], client) ?? undefined;
     model.mixFade = Fade.deJson(raw['mixFade'], client) ?? undefined;
     model.userInfo = User.deJson(raw['userInfo'], client) ?? undefined;

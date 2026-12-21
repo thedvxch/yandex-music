@@ -200,3 +200,22 @@ export class LyricsMajor extends YandexMusicModel {
     return model;
   }
 }
+
+/** Listening progress of a non-music (podcast/audiobook) episode. */
+export class StreamProgress extends YandexMusicModel {
+  /** Position (seconds) the user stopped at. */
+  endPositionSec?: number;
+  /** Whether the episode has been finished at least once. */
+  everFinished?: boolean;
+
+  /** @see {@link StreamProgress} */
+  static deJson(raw: JSONValue | undefined, client?: Client): StreamProgress | null {
+    if (!isJsonObject(raw)) {
+      return null;
+    }
+    const model = new StreamProgress(client);
+    assign(model, raw, ['endPositionSec', 'everFinished']);
+    reportUnknown(client, 'StreamProgress', raw, model);
+    return model;
+  }
+}

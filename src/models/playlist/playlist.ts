@@ -146,6 +146,8 @@ export class Playlist extends YandexMusicModel {
   artistPlaylistType?: string;
   /** Call-to-action button. */
   actionButton?: AlbumActionButton;
+  /** Landing-entity id the playlist is referenced by inside non-music landing blocks. */
+  blockEntityDataId?: string;
   /** Whether the playlist is children's content. */
   childContent?: boolean;
   /** Marker that the playlist is personalised for the current user. */
@@ -214,6 +216,7 @@ export class Playlist extends YandexMusicModel {
       'dummyPageDescription',
       'prerolls',
       'isForFrom',
+      'blockEntityDataId',
     ]);
     model.tags = deList(Tag.deJson, raw['tags'], client);
     model.actionButton = AlbumActionButton.deJson(raw['actionButton'], client) ?? undefined;

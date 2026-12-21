@@ -5,6 +5,7 @@ export {
   BlockEntity,
   LandingList,
   ChartInfo,
+  ChartPosition,
   Chart,
   ChartItem,
   EntityChart,

@@ -224,6 +224,8 @@ export class ExtraAction extends YandexMusicModel {
 
 /** Genre image set (raw keys `208x208` and `300x300`). */
 export class Images extends YandexMusicModel {
+  /** URL of the 20x20 image (raw key `20x20`). */
+  '20x20'?: string;
   /** URL of the 208x208 image (raw key `208x208`). */
   '208x208'?: string;
   /** URL of the 300x300 image (raw key `300x300`). */
@@ -235,7 +237,7 @@ export class Images extends YandexMusicModel {
       return null;
     }
     const model = new Images(client);
-    assign(model, raw, ['208x208', '300x300']);
+    assign(model, raw, ['20x20', '208x208', '300x300']);
     reportUnknown(client, 'Images', raw, model);
     return model;
   }

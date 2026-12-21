@@ -10,6 +10,7 @@ export {
   MetaData,
   R128,
   LyricsMajor,
+  StreamProgress,
 } from '../models/track/nested.js';
 export { DownloadInfo, LosslessDownloadInfo, FileDownloadInfo, FileInfo, decryptEncraw, encrawDecipher, TrackLyrics, SimilarTracks, TrackFullInfo, TrackTrailer } from '../models/track/extras.js';
 export type { DownloadOptions } from '../models/track/extras.js';

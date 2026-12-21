@@ -12,8 +12,10 @@ import type { JSONValue } from '../types.js';
 
 /** A short music video ("clip"). */
 export class Clip extends YandexMusicModel {
-  /** Clip identifier. */
+  /** Clip identifier (`clipId`, as returned by the clip list endpoints). */
   clipId?: number;
+  /** Clip identifier (`id`, as returned by `artists/{id}/blocks/artist-clips`). */
+  id?: number;
   /** Clip title. */
   title?: string;
   /** Version label (for example "Official Video"). */
@@ -49,6 +51,7 @@ export class Clip extends YandexMusicModel {
     const model = new Clip(client);
     assign(model, raw, [
       'clipId',
+      'id',
       'title',
       'version',
       'playerId',

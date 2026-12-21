@@ -109,6 +109,18 @@ export class About extends YandexMusicModel {
   geoRegionIso?: string;
   /** ISO 3166 code of the region of the user's session. */
   userSessionRegionIso?: string;
+  /** Account uid. */
+  uid?: number;
+  /** Account login. */
+  login?: string;
+  /** Account email. */
+  email?: string;
+  /** Avatar id. */
+  avatarId?: string;
+  /** Public (vanity) id of the user's profile. */
+  publicId?: string;
+  /** Public display name of the user's profile. */
+  publicName?: string;
 
   /** @see {@link About} */
   static deJson(raw: JSONValue | undefined, client?: Client): About | null {
@@ -116,7 +128,21 @@ export class About extends YandexMusicModel {
       return null;
     }
     const model = new About(client);
-    assign(model, raw, ['hasPlus', 'hasMusicSubscription', 'isChild', 'options', 'serviceAvailable', 'geoRegionIso', 'userSessionRegionIso']);
+    assign(model, raw, [
+      'hasPlus',
+      'hasMusicSubscription',
+      'isChild',
+      'options',
+      'serviceAvailable',
+      'geoRegionIso',
+      'userSessionRegionIso',
+      'uid',
+      'login',
+      'email',
+      'avatarId',
+      'publicId',
+      'publicName',
+    ]);
     reportUnknown(client, 'About', raw, model);
     return model;
   }

@@ -8,6 +8,8 @@ export {
   ArtistSimilar,
   ArtistTrailer,
   BriefInfo,
+  BrandedButton,
+  BrandedButtonAction,
   ArtistInfo,
   ArtistAbout,
   ArtistClips,

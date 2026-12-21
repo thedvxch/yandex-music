@@ -54,6 +54,12 @@ export class BlockEntity extends YandexMusicModel {
   descriptionFormatted?: string;
   /** Last-updated timestamp (ISO 8601). */
   lastUpdated?: string;
+  /** The inlined album (non-music landing blocks carry it next to `type`). */
+  album?: Album;
+  /** The inlined track (non-music landing blocks carry it next to `type`). */
+  track?: Track;
+  /** When the entity was last listened to (ISO 8601). */
+  listeningDate?: string;
 
   /** @see {@link BlockEntity} */
   static deJson(raw: JSONValue | undefined, client?: Client): BlockEntity | null {
@@ -61,7 +67,9 @@ export class BlockEntity extends YandexMusicModel {
       return null;
     }
     const model = new BlockEntity(client);
-    assign(model, raw, ['id', 'type', 'description', 'descriptionFormatted', 'lastUpdated']);
+    assign(model, raw, ['id', 'type', 'description', 'descriptionFormatted', 'lastUpdated', 'listeningDate']);
+    model.album = Album.deJson(raw['album'], client) ?? undefined;
+    model.track = Track.deJson(raw['track'], client) ?? undefined;
     const data = raw['data'];
     switch (model.type) {
       case 'personal-playlist':
@@ -125,6 +133,10 @@ export class Block extends YandexMusicModel {
    * {@link PlayContext}.
    */
   playContext?: JSONValue;
+  /** In-app path opening the block's full listing (for example `/non-music/bookshelf/recently-played`). */
+  viewAllUrl?: string;
+  /** App scheme opening the block's full listing. */
+  viewAllUrlScheme?: string;
 
   /** @see {@link Block} */
   static deJson(raw: JSONValue | undefined, client?: Client): Block | null {
@@ -142,6 +154,8 @@ export class Block extends YandexMusicModel {
       'backgroundVideoId',
       'backgroundVideoUrl',
       'playContext',
+      'viewAllUrl',
+      'viewAllUrlScheme',
     ]);
     model.entities = deList(BlockEntity.deJson, raw['entities'], client);
     switch (model.type) {
@@ -261,10 +275,33 @@ export class ChartItem extends YandexMusicModel {
   }
 }
 
+/** A position inside an {@link EntityChart}, as reported next to the charted entity. */
+export class ChartPosition extends YandexMusicModel {
+  /** Rank (1-based). */
+  position?: number;
+  /** Movement description (for example `same`). */
+  progress?: string;
+  /** Number of places moved since the previous chart. */
+  shift?: number;
+
+  /** @see {@link ChartPosition} */
+  static deJson(raw: JSONValue | undefined, client?: Client): ChartPosition | null {
+    if (!isJsonObject(raw)) {
+      return null;
+    }
+    const model = new ChartPosition(client);
+    assign(model, raw, ['position', 'progress', 'shift']);
+    reportUnknown(client, 'ChartPosition', raw, model);
+    return model;
+  }
+}
+
 /** A single position in an {@link EntityChart} (`chart/albums`, `chart/podcasts`). */
 export class EntityChartPosition extends YandexMusicModel {
   /** The charted album (podcasts are modeled as albums too). */
   album?: Album;
+  /** The entity's rank and movement in this chart. */
+  chartPosition?: ChartPosition;
 
   /** @see {@link EntityChartPosition} */
   static deJson(raw: JSONValue | undefined, client?: Client): EntityChartPosition | null {
@@ -273,6 +310,7 @@ export class EntityChartPosition extends YandexMusicModel {
     }
     const model = new EntityChartPosition(client);
     model.album = Album.deJson(raw['album'], client) ?? undefined;
+    model.chartPosition = ChartPosition.deJson(raw['chartPosition'], client) ?? undefined;
     reportUnknown(client, 'EntityChartPosition', raw, model);
     return model;
   }
@@ -291,6 +329,12 @@ export class EntityChart extends YandexMusicModel {
   description?: string;
   /** The ranked positions. */
   chartPositions?: EntityChartPosition[];
+  /** Background image URL of the chart page. */
+  backgroundImageUrl?: string;
+  /** Background video URL of the chart page. */
+  backgroundVideoUrl?: string;
+  /** Background video id of the chart page. */
+  backgroundVideoId?: string;
 
   /** @see {@link EntityChart} */
   static deJson(raw: JSONValue | undefined, client?: Client): EntityChart | null {
@@ -298,7 +342,7 @@ export class EntityChart extends YandexMusicModel {
       return null;
     }
     const model = new EntityChart(client);
-    assign(model, raw, ['chartType', 'typeForFrom', 'title', 'description']);
+    assign(model, raw, ['chartType', 'typeForFrom', 'title', 'description', 'backgroundImageUrl', 'backgroundVideoUrl', 'backgroundVideoId']);
     model.chartPositions = deList(EntityChartPosition.deJson, raw['chartPositions'], client);
     reportUnknown(client, 'EntityChart', raw, model);
     return model;
@@ -473,6 +517,10 @@ export class RecapSlides extends YandexMusicModel {
   logo?: string;
   /** The slides (raw JSON — each has `id`, `background`, `content`, `trailer`, `meta`; presentation-only payload). */
   slides?: JSONValue;
+  /** Whether the recap is presented as stories. */
+  isStories?: boolean;
+  /** Logo image URLs keyed by placement (for example `card`); free-form raw JSON. */
+  logos?: JSONValue;
 
   /** @see {@link RecapSlides} */
   static deJson(raw: JSONValue | undefined, client?: Client): RecapSlides | null {
@@ -480,7 +528,7 @@ export class RecapSlides extends YandexMusicModel {
       return null;
     }
     const model = new RecapSlides(client);
-    assign(model, raw, ['logo', 'slides']);
+    assign(model, raw, ['logo', 'slides', 'isStories', 'logos']);
     reportUnknown(client, 'RecapSlides', raw, model);
     return model;
   }

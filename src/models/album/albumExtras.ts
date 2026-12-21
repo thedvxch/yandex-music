@@ -19,6 +19,10 @@ export class AlbumTrailer extends YandexMusicModel {
   artists?: Artist[];
   /** The trailer. */
   trailer?: TrailerInfo;
+  /** Positions of the album's best tracks (1-based track numbers). */
+  bests?: number[];
+  /** Track ids grouped per volume (disc). */
+  trackIdsByVolume?: number[][];
 
   /** @see {@link AlbumTrailer} */
   static deJson(raw: JSONValue | undefined, client?: Client): AlbumTrailer | null {
@@ -26,6 +30,7 @@ export class AlbumTrailer extends YandexMusicModel {
       return null;
     }
     const model = new AlbumTrailer(client);
+    assign(model, raw, ['bests', 'trackIdsByVolume']);
     model.album = Album.deJson(raw['album'], client) ?? undefined;
     model.artists = raw['artists'] ? deList(Artist.deJson, raw['artists'], client) : undefined;
     model.trailer = TrailerInfo.deJson(raw['trailer'], client) ?? undefined;

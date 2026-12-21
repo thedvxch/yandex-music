@@ -234,6 +234,10 @@ export class Album extends YandexMusicModel {
   disclaimers?: string[];
   /** Call-to-action button. */
   actionButton?: AlbumActionButton;
+  /** Landing-entity id the album is referenced by inside non-music landing blocks. */
+  blockEntityDataId?: string;
+  /** Listening time left (milliseconds) for a non-music (podcast/audiobook) album. */
+  durationLeft?: number;
   /** Content availability restrictions (age rating, etc.). */
   contentRestrictions?: ContentRestrictions;
   /** Milliseconds until an unreleased album becomes available (pre-saves). */
@@ -316,6 +320,8 @@ export class Album extends YandexMusicModel {
       'millisecondsUntilRelease',
       'presaveDate',
       'albumType',
+      'blockEntityDataId',
+      'durationLeft',
     ]);
     model.artists = deList(Artist.deJson, raw['artists'], client);
     model.labels = Album.deLabels(raw['labels'], client);

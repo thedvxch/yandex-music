@@ -171,7 +171,9 @@ export function AccountMixin<TBase extends AbstractConstructor<ClientBase>>(Base
      * @throws {YandexMusicError} On any transport or API error.
      */
     async collectionSync(): Promise<CollectionSync | null> {
-      const result = await this.request.post(`${this.baseUrl}/collection/sync`);
+      // The endpoint only accepts a JSON body: a form-encoded (or empty) POST is
+      // rejected with `415 unsupported-media-type`.
+      const result = await this.request.postJson(`${this.baseUrl}/collection/sync`);
       return CollectionSync.deJson(result, this as unknown as Client);
     }
   }

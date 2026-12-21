@@ -42,6 +42,10 @@ export class PinData extends YandexMusicModel {
   header?: JSONValue;
   /** Wave seeds (wave pins; free-form raw JSON). */
   seeds?: JSONValue;
+  /** Whether the pinned item is children's content. */
+  childContent?: boolean;
+  /** Release date of the pinned album (ISO 8601). */
+  releaseDate?: string;
 
   /** @see {@link PinData} */
   static deJson(raw: JSONValue | undefined, client?: Client): PinData | null {
@@ -64,6 +68,8 @@ export class PinData extends YandexMusicModel {
       'colors',
       'header',
       'seeds',
+      'childContent',
+      'releaseDate',
     ]);
     model.cover = Cover.deJson(raw['cover'], client) ?? undefined;
     model.contentRestrictions = ContentRestrictions.deJson(raw['contentRestrictions'], client) ?? undefined;
